@@ -1,0 +1,5 @@
+pynput
+pillow
+pypdf
+openpyxl
+pystray
