@@ -27,7 +27,7 @@ Requires Python 3.11 or newer on Windows.
 install.bat
 ```
 
-The script builds `FileHub.Nest-Setup.exe` in the project folder.
+The script builds `FileHub.Nest.exe` in the project folder.
 
 ## Notes
 
