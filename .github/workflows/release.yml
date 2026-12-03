@@ -1,0 +1,76 @@
+name: Release
+
+# Собирает программу и установщик и публикует их в GitHub Releases при пуше тега вида v1.1.0
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Build uninstaller
+        run: >
+          python -m PyInstaller --onefile --noconsole --clean --name uninstall
+          --icon FileHub.Nest.ico --version-file version_info.txt
+          --distpath build/dist --workpath build/work --specpath build
+          setup_nest.py
+
+      - name: Build app
+        run: >
+          python -m PyInstaller --onefile --noconsole --clean --name "FileHub.Nest"
+          --icon FileHub.Nest.ico --version-file version_info.txt
+          --hidden-import pystray._win32 --add-data "FileHub.Nest.ico;."
+          --distpath build/dist --workpath build/work --specpath build
+          filehub_nest.py
+
+      - name: Build installer
+        run: >
+          python -m PyInstaller --onefile --noconsole --clean --name "FileHub.Nest-Setup"
+          --icon FileHub.Nest.ico --version-file version_info.txt
+          --add-binary "build/dist/FileHub.Nest.exe;."
+          --add-binary "build/dist/uninstall.exe;."
+          --add-data "FileHub.Nest.ico;."
+          --distpath build/dist --workpath build/work --specpath build
+          setup_nest.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FileHub.Nest
+          path: |
+            build/dist/FileHub.Nest.exe
+            build/dist/FileHub.Nest-Setup.exe
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: FileHub.Nest
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            FileHub.Nest.exe
+            FileHub.Nest-Setup.exe
+          generate_release_notes: true
+          fail_on_unmatched_files: true

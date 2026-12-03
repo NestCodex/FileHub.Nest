@@ -18,9 +18,11 @@ from tkinter import filedialog
 APP_NAME = "FileHub.Nest"
 APP_EXE = APP_NAME + ".exe"
 UNINSTALL_EXE = "uninstall.exe"
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 PUBLISHER = "nestxgod"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_VALUE = "FileHub.Nest"  # то же имя использует сама программа в своём переключателе автозапуска
+RUN_VALUE_OLD = "FileHubNest"  # имя из версии 1.x, удаляем при выключении
 MENU_KEY = r"Software\Classes\*\shell\FileHubNest"
 UNINST_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\FileHubNest"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -33,9 +35,87 @@ C = {
 FONT = "Segoe UI"
 W, H = 520, 440
 
+# ---------- ЯЗЫК УСТАНОВЩИКА (по языку Windows) ----------
+LANG = "en"
+STR = {
+    "ru": {
+        "brand_install": "FILEHUB · УСТАНОВКА", "brand_uninstall": "FILEHUB · УДАЛЕНИЕ",
+        "title_install": "Установка", "title_update": "Обновление", "title_uninstall": "Удаление",
+        "sub_install": "Конвертер файлов в один клик.\nОткрывается по Ctrl+Shift+X.",
+        "sub_update": "Обновить FileHub.Nest до версии {v}?\nНастройки сохранятся.",
+        "sub_uninstall": "Удалить FileHub.Nest и его параметры с этого компьютера?",
+        "btn_install": "Установить", "btn_update": "Обновить", "btn_uninstall": "Удалить",
+        "folder_hint": "Папка установки (нажмите, чтобы изменить)", "folder_pick": "Папка установки",
+        "opt_autostart": "Запускать вместе с Windows",
+        "opt_menu": "Добавить «Открыть в FileHub.Nest» в меню правой кнопки",
+        "opt_desktop": "Ярлык на рабочем столе",
+        "opt_tools": "Скачать ffmpeg и pandoc: аудио, видео, документы",
+        "prog_install": "Установка…", "prog_update": "Обновление…", "prog_uninstall": "Удаление…",
+        "done_err": "Ошибка", "done_ok": "Готово", "done_removed": "Удалено",
+        "btn_close": "Закрыть", "btn_launch": "Запустить", "close_link": "закрыть",
+        "removed_msg": "FileHub.Nest удалён с этого компьютера.",
+        "installed_msg": "FileHub.Nest установлен в:\n{folder}\n\nНажмите Ctrl+Shift+X, чтобы открыть окно.",
+        "p_stop": "Закрываю запущенную программу…", "p_mkdir": "Создаю папку…",
+        "p_copy": "Копирую файлы…", "p_dl_app": "Загрузка FileHub.Nest…",
+        "p_dl_app_pct": "Загрузка FileHub.Nest… {p}%", "p_shortcuts": "Создаю ярлыки и параметры…",
+        "p_present": "{name} уже установлен", "p_dl": "Загрузка {name}…",
+        "p_dl_pct": "Загрузка {name}… {p}%", "p_unzip": "Распаковка {name}…",
+        "p_uninst_stop": "Закрываю программу…", "p_uninst_reg": "Удаляю параметры…",
+        "p_uninst_links": "Удаляю ярлыки…", "p_uninst_files": "Удаляю файлы…",
+        "err_app_url": "В установщик не вшита ссылка на программу. Соберите его заново.",
+        "err_app_dl": "Не удалось скачать программу. Проверьте интернет и запустите установку ещё раз.",
+        "err_tools": "Не удалось скачать: {names}. Проверьте интернет и запустите установку ещё раз. "
+                     "Без них не будут работать аудио, видео и документы.",
+        "ctx_label": "Открыть в FileHub.Nest", "uninstall_lnk": "Удалить FileHub.Nest",
+    },
+    "en": {
+        "brand_install": "FILEHUB · SETUP", "brand_uninstall": "FILEHUB · UNINSTALL",
+        "title_install": "Setup", "title_update": "Update", "title_uninstall": "Uninstall",
+        "sub_install": "File converter in one click.\nOpens with Ctrl+Shift+X.",
+        "sub_update": "Update FileHub.Nest to version {v}?\nYour settings will be kept.",
+        "sub_uninstall": "Remove FileHub.Nest and its settings from this computer?",
+        "btn_install": "Install", "btn_update": "Update", "btn_uninstall": "Uninstall",
+        "folder_hint": "Install folder (click to change)", "folder_pick": "Install folder",
+        "opt_autostart": "Start with Windows",
+        "opt_menu": "Add “Open in FileHub.Nest” to the right-click menu",
+        "opt_desktop": "Desktop shortcut",
+        "opt_tools": "Download ffmpeg and pandoc: audio, video, documents",
+        "prog_install": "Installing…", "prog_update": "Updating…", "prog_uninstall": "Removing…",
+        "done_err": "Error", "done_ok": "Done", "done_removed": "Removed",
+        "btn_close": "Close", "btn_launch": "Launch", "close_link": "close",
+        "removed_msg": "FileHub.Nest has been removed from this computer.",
+        "installed_msg": "FileHub.Nest is installed in:\n{folder}\n\nPress Ctrl+Shift+X to open the window.",
+        "p_stop": "Closing the running program…", "p_mkdir": "Creating folder…",
+        "p_copy": "Copying files…", "p_dl_app": "Downloading FileHub.Nest…",
+        "p_dl_app_pct": "Downloading FileHub.Nest… {p}%", "p_shortcuts": "Creating shortcuts and settings…",
+        "p_present": "{name} is already installed", "p_dl": "Downloading {name}…",
+        "p_dl_pct": "Downloading {name}… {p}%", "p_unzip": "Unpacking {name}…",
+        "p_uninst_stop": "Closing the program…", "p_uninst_reg": "Removing settings…",
+        "p_uninst_links": "Removing shortcuts…", "p_uninst_files": "Removing files…",
+        "err_app_url": "No program link is built into the installer. Rebuild it.",
+        "err_app_dl": "Could not download the program. Check your internet and run setup again.",
+        "err_tools": "Could not download: {names}. Check your internet and run setup again. "
+                     "Audio, video and document conversion need them.",
+        "ctx_label": "Open in FileHub.Nest", "uninstall_lnk": "Uninstall FileHub.Nest",
+    },
+}
 
-def ease_out(t):
-    return 1 - (1 - t) ** 3
+
+def t(key: str, **kw) -> str:
+    s = STR.get(LANG, STR["en"]).get(key) or STR["en"].get(key) or key
+    return s.format(**kw) if kw else s
+
+
+def detect_lang() -> str:
+    try:
+        lid = ctypes.windll.kernel32.GetUserDefaultUILanguage()
+        return "ru" if (lid & 0x3FF) == 0x19 else "en"
+    except Exception:
+        return "en"
+
+
+def ease_out(t_):
+    return 1 - (1 - t_) ** 3
 
 
 def bundled(name):
@@ -60,6 +140,15 @@ def desktop_dir():
     return os.path.join(os.path.expanduser("~"), "Desktop")
 
 
+def installed_version():
+    """Версия уже установленной программы (из «Приложения и возможности») или пустая строка."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINST_KEY) as k:
+            return winreg.QueryValueEx(k, "DisplayVersion")[0]
+    except OSError:
+        return ""
+
+
 def ps_quote(s):
     return s.replace("'", "''")
 
@@ -76,10 +165,12 @@ def make_shortcut(lnk, target, args=""):
 def set_autostart(exe, on):
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
         if on:
-            winreg.SetValueEx(k, "FileHubNest", 0, winreg.REG_SZ, f'"{exe}"')
-        else:
+            winreg.SetValueEx(k, RUN_VALUE, 0, winreg.REG_SZ, f'"{exe}"')
+        for name in (RUN_VALUE, RUN_VALUE_OLD):
+            if on and name == RUN_VALUE:
+                continue
             try:
-                winreg.DeleteValue(k, "FileHubNest")
+                winreg.DeleteValue(k, name)
             except FileNotFoundError:
                 pass
 
@@ -87,7 +178,7 @@ def set_autostart(exe, on):
 def set_context_menu(exe, on):
     if on:
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, MENU_KEY) as k:
-            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "Открыть в FileHub.Nest")
+            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, t("ctx_label"))
             winreg.SetValueEx(k, "Icon", 0, winreg.REG_SZ, exe)
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, MENU_KEY + r"\command") as k:
             winreg.SetValueEx(k, "", 0, winreg.REG_SZ, f'"{exe}" "%1"')
@@ -172,7 +263,7 @@ def pandoc_url():
     for asset in data.get("assets", []):
         if asset["name"].endswith("windows-x86_64.zip"):
             return asset["browser_download_url"]
-    raise RuntimeError("архив pandoc не найден")
+    raise RuntimeError("pandoc archive not found")
 
 
 def install_tools(report, lo, hi):
@@ -183,14 +274,15 @@ def install_tools(report, lo, hi):
     for i, (name, get_url) in enumerate(jobs):
         start = lo + step * i
         if tool_present(name):
-            report(start + step, f"{name} уже установлен")
+            report(start + step, t("p_present", name=name))
             continue
         tmp = os.path.join(tempfile.gettempdir(), f"fhn_{name}.zip")
         try:
-            report(start, f"Загрузка {name}…")
+            report(start, t("p_dl", name=name))
             download(get_url(), tmp,
-                     lambda p, s=start, n=name: report(s + step * 0.9 * p / 100, f"Загрузка {n}… {p}%"))
-            report(start + step * 0.92, f"Распаковка {name}…")
+                     lambda p, s=start, n=name: report(s + step * 0.9 * p / 100,
+                                                       t("p_dl_pct", name=n, p=p)))
+            report(start + step * 0.92, t("p_unzip", name=name))
             extract_exe(tmp, name + ".exe", os.path.join(TOOLS_DIR, name))
         except Exception:
             failed.append(name)
@@ -214,18 +306,18 @@ def fetch_app(dest, report, lo, hi):
     """Скачивает программу по ссылке во временный файл, проверяет его и ставит на место."""
     url = payload_url()
     if not url:
-        raise RuntimeError("В установщик не вшита ссылка на программу. Соберите его заново.")
+        raise RuntimeError(t("err_app_url"))
     tmp = dest + ".part"
     try:
-        report(lo, "Загрузка FileHub.Nest…")
-        download(url, tmp, lambda p: report(lo + (hi - lo) * p / 100, f"Загрузка FileHub.Nest… {p}%"))
+        report(lo, t("p_dl_app"))
+        download(url, tmp, lambda p: report(lo + (hi - lo) * p / 100, t("p_dl_app_pct", p=p)))
         with open(tmp, "rb") as f:
             magic = f.read(2)
         if magic != b"MZ" or os.path.getsize(tmp) < 1_000_000:
             raise ValueError("не exe")
         os.replace(tmp, dest)
     except Exception:
-        raise RuntimeError("Не удалось скачать программу. Проверьте интернет и запустите установку ещё раз.")
+        raise RuntimeError(t("err_app_dl"))
     finally:
         try:
             os.remove(tmp)
@@ -234,60 +326,59 @@ def fetch_app(dest, report, lo, hi):
 
 
 def do_install(folder, opts, report):
-    report(0.05, "Закрываю запущенную программу…")
+    report(0.05, t("p_stop"))
     stop_app()
-    report(0.15, "Создаю папку…")
+    report(0.15, t("p_mkdir"))
     os.makedirs(folder, exist_ok=True)
     exe = os.path.join(folder, APP_EXE)
     uninstall_exe = os.path.join(folder, UNINSTALL_EXE)
     if os.path.exists(bundled(APP_EXE)):
         # полный установщик: программа вшита внутрь
-        report(0.25, "Копирую файлы…")
+        report(0.25, t("p_copy"))
         shutil.copy2(bundled(APP_EXE), exe)
         shutil.copy2(bundled(UNINSTALL_EXE), uninstall_exe)
     else:
         # лёгкий установщик: программу скачиваем, а деинсталлятором служит его копия
         fetch_app(exe, report, 0.15, 0.34)
-        report(0.34, "Копирую файлы…")
+        report(0.34, t("p_copy"))
         shutil.copy2(sys.executable, uninstall_exe)
     failed = install_tools(report, 0.35, 0.80) if opts["tools"] else []
-    report(0.85, "Создаю ярлыки и параметры…")
+    report(0.85, t("p_shortcuts"))
     menu = os.path.join(start_menu_dir(), APP_NAME)
     os.makedirs(menu, exist_ok=True)
     make_shortcut(os.path.join(menu, APP_NAME + ".lnk"), exe)
-    make_shortcut(os.path.join(menu, "Удалить " + APP_NAME + ".lnk"),
+    make_shortcut(os.path.join(menu, t("uninstall_lnk") + ".lnk"),
                   os.path.join(folder, UNINSTALL_EXE), "--uninstall")
     if opts["desktop"]:
         make_shortcut(os.path.join(desktop_dir(), APP_NAME + ".lnk"), exe)
     set_autostart(exe, opts["autostart"])
     set_context_menu(exe, opts["menu"])
     set_uninstall_entry(folder, True)
-    report(1.0, "Готово")
+    report(1.0, t("done_ok"))
     if failed:
-        return ("Не удалось скачать: " + ", ".join(failed) + ". Проверьте интернет и запустите "
-                "установку ещё раз. Без них не будут работать аудио, видео и документы.")
+        return t("err_tools", names=", ".join(failed))
     return ""
 
 
 def do_uninstall(folder, report):
-    report(0.10, "Закрываю программу…")
+    report(0.10, t("p_uninst_stop"))
     stop_app()
-    report(0.40, "Удаляю параметры…")
+    report(0.40, t("p_uninst_reg"))
     set_autostart(None, False)
     set_context_menu(None, False)
     set_uninstall_entry(folder, False)
-    report(0.60, "Удаляю ярлыки…")
+    report(0.60, t("p_uninst_links"))
     shutil.rmtree(os.path.join(start_menu_dir(), APP_NAME), ignore_errors=True)
     try:
         os.remove(os.path.join(desktop_dir(), APP_NAME + ".lnk"))
     except OSError:
         pass
-    report(0.85, "Удаляю файлы…")
+    report(0.85, t("p_uninst_files"))
     shutil.rmtree(TOOLS_DIR, ignore_errors=True)
     # этот же uninstall.exe лежит в папке, поэтому папку удаляем уже после выхода
     subprocess.Popen(f'cmd /c ping 127.0.0.1 -n 3 >nul & rmdir /s /q "{folder}"',
                      creationflags=NO_WINDOW | DETACHED)
-    report(1.0, "Готово")
+    report(1.0, t("done_ok"))
 
 
 def round_corners(root):
@@ -308,6 +399,8 @@ class SetupApp:
             self.folder = os.path.dirname(sys.executable)
         else:
             self.folder = default_dir()
+        # программа уже стоит: это обновление, настройки и папка сохраняются
+        self.updating = (not uninstall) and os.path.exists(os.path.join(default_dir(), APP_EXE))
         self.opts = {"autostart": True, "menu": True, "desktop": True, "tools": False}
         self.events: queue.Queue = queue.Queue()
         self.target = 0.0
@@ -334,7 +427,7 @@ class SetupApp:
 
         head = tk.Frame(wrap, bg=C["bg"])
         head.pack(fill="x", padx=22, pady=(14, 0))
-        brand = tk.Label(head, text="FILEHUB · УДАЛЕНИЕ" if uninstall else "FILEHUB · УСТАНОВКА",
+        brand = tk.Label(head, text=t("brand_uninstall") if uninstall else t("brand_install"),
                          bg=C["bg"], fg=C["dim"], font=(FONT, 8, "bold"))
         brand.pack(side="left")
         close = tk.Label(head, text="esc", bg=C["bg"], fg=C["dim"], font=(FONT, 8), cursor="hand2")
@@ -392,7 +485,7 @@ class SetupApp:
         self.main_btn.pack(side="left")
         inner = tk.Frame(page, bg=C["bg"])
         inner.pack(fill="both", expand=True, padx=36, pady=(26, 0))
-        self.main_title =tk.Label(inner, text="", bg=C["bg"], fg=C["text"], font=(FONT, 24, "bold"), anchor="w")
+        self.main_title = tk.Label(inner, text="", bg=C["bg"], fg=C["text"], font=(FONT, 24, "bold"), anchor="w")
         self.main_title.pack(fill="x")
         self.main_sub = tk.Label(inner, text="", bg=C["bg"], fg=C["dim"], font=(FONT, 10),
                                  anchor="w", justify="left", wraplength=W - 72)
@@ -400,7 +493,8 @@ class SetupApp:
         if not self.uninstall:
             row = tk.Frame(inner, bg=C["bg"])
             row.pack(fill="x", pady=(0, 14))
-            tk.Label(row, text="Папка установки (нажмите, чтобы изменить)", bg=C["bg"], fg=C["dim"], font=(FONT, 9), anchor="w").pack(fill="x")
+            tk.Label(row, text=t("folder_hint"), bg=C["bg"], fg=C["dim"],
+                     font=(FONT, 9), anchor="w").pack(fill="x")
             self.folder_lbl = tk.Label(row, text=self.folder, bg=C["bg"], fg=C["text"], font=(FONT, 10),
                                        anchor="w", cursor="hand2")
             self.folder_lbl.pack(fill="x", pady=(2, 0))
@@ -409,27 +503,31 @@ class SetupApp:
             self.folder_lbl.bind("<Leave>", lambda e: self.folder_lbl.config(fg=C["text"]))
             opts = tk.Frame(inner, bg=C["bg"])
             opts.pack(fill="x")
-            self._toggle(opts, "autostart", "Запускать вместе с Windows")
-            self._toggle(opts, "menu", "Добавить «Открыть в FileHub.Nest» в меню правой кнопки")
-            self._toggle(opts, "desktop", "Ярлык на рабочем столе")
-            self._toggle(opts, "tools", "Скачать ffmpeg и pandoc: аудио, видео, документы")
+            self._toggle(opts, "autostart", t("opt_autostart"))
+            self._toggle(opts, "menu", t("opt_menu"))
+            self._toggle(opts, "desktop", t("opt_desktop"))
+            self._toggle(opts, "tools", t("opt_tools"))
         return page
 
     def _fill_main(self):
         if self.uninstall:
-            self.main_title.config(text="Удаление")
-            self.main_sub.config(text="Удалить FileHub.Nest и его параметры с этого компьютера?")
-            self.main_btn.config(text="Удалить")
+            self.main_title.config(text=t("title_uninstall"))
+            self.main_sub.config(text=t("sub_uninstall"))
+            self.main_btn.config(text=t("btn_uninstall"))
+        elif self.updating:
+            self.main_title.config(text=t("title_update"))
+            self.main_sub.config(text=t("sub_update", v=VERSION))
+            self.main_btn.config(text=t("btn_update"))
         else:
-            self.main_title.config(text="Установка")
-            self.main_sub.config(text="Конвертер файлов в один клик.\nОткрывается по Ctrl+Shift+X.")
-            self.main_btn.config(text="Установить")
+            self.main_title.config(text=t("title_install"))
+            self.main_sub.config(text=t("sub_install"))
+            self.main_btn.config(text=t("btn_install"))
 
     def _page_progress(self):
         page = tk.Frame(self.body, bg=C["bg"])
         inner = tk.Frame(page, bg=C["bg"])
         inner.pack(fill="both", expand=True, padx=36, pady=(26, 0))
-        self.prog_title = tk.Label(inner, text="Установка…", bg=C["bg"], fg=C["text"],
+        self.prog_title = tk.Label(inner, text=t("prog_install"), bg=C["bg"], fg=C["text"],
                                    font=(FONT, 24, "bold"), anchor="w")
         self.prog_title.pack(fill="x")
         self.bar = tk.Canvas(inner, width=W - 72, height=3, bg=C["track"], highlightthickness=0)
@@ -445,7 +543,7 @@ class SetupApp:
         bottom.pack(side="bottom", fill="x", padx=36, pady=(0, 26))
         self.done_btn = self._button(bottom, "", lambda: self._done_cmd())
         self.done_btn.pack(side="left")
-        close = tk.Label(bottom, text="закрыть", bg=C["bg"], fg=C["dim"], font=(FONT, 10), cursor="hand2")
+        close = tk.Label(bottom, text=t("close_link"), bg=C["bg"], fg=C["dim"], font=(FONT, 10), cursor="hand2")
         close.pack(side="left", padx=18)
         close.bind("<Button-1>", lambda e: self.root.destroy())
         inner = tk.Frame(page, bg=C["bg"])
@@ -472,12 +570,12 @@ class SetupApp:
         dur = ms / 1000
 
         def step():
-            t = min(1.0, (time.perf_counter() - start) / dur)
-            e = ease_out(t)
+            t_ = min(1.0, (time.perf_counter() - start) / dur)
+            e = ease_out(t_)
             new.place_configure(x=round(W * (1 - e)))
             if old is not None:
                 old.place_configure(x=round(-W * 0.25 * e))
-            if t < 1.0:
+            if t_ < 1.0:
                 self.root.after(8, step)
             elif old is not None:
                 old.place_forget()
@@ -485,16 +583,16 @@ class SetupApp:
         step()
 
     def _fade_in(self, t0):
-        t = min(1.0, (time.perf_counter() - t0) / 0.32)
-        self.root.attributes("-alpha", ease_out(t))
-        if t < 1.0:
+        t_ = min(1.0, (time.perf_counter() - t0) / 0.32)
+        self.root.attributes("-alpha", ease_out(t_))
+        if t_ < 1.0:
             self.root.after(8, lambda: self._fade_in(t0))
         else:
             round_corners(self.root)
 
     # --- действия ---
     def _pick_folder(self, e=None):
-        chosen = filedialog.askdirectory(initialdir=self.folder, title="Папка установки")
+        chosen = filedialog.askdirectory(initialdir=self.folder, title=t("folder_pick"))
         if chosen:
             if os.path.basename(chosen).lower() != APP_NAME.lower():
                 chosen = os.path.join(chosen, APP_NAME)
@@ -502,7 +600,8 @@ class SetupApp:
             self.folder_lbl.config(text=self.folder)
 
     def start_work(self):
-        self.prog_title.config(text="Удаление…" if self.uninstall else "Установка…")
+        self.prog_title.config(text=t("prog_uninstall") if self.uninstall
+                               else (t("prog_update") if self.updating else t("prog_install")))
         self.prog_msg.config(text="")
         self.target = 0.0
         self.shown = 0.0
@@ -533,21 +632,20 @@ class SetupApp:
     def _finish(self, ok, err, note=""):
         self.target = 1.0
         if not ok:
-            self.done_title.config(text="Ошибка")
+            self.done_title.config(text=t("done_err"))
             self.done_msg.config(text=err, fg=C["err"])
-            self.done_btn.config(text="Закрыть")
+            self.done_btn.config(text=t("btn_close"))
             self._done_cmd = self.root.destroy
         elif self.uninstall:
-            self.done_title.config(text="Удалено")
-            self.done_msg.config(text="FileHub.Nest удалён с этого компьютера.", fg=C["dim"])
-            self.done_btn.config(text="Закрыть")
+            self.done_title.config(text=t("done_removed"))
+            self.done_msg.config(text=t("removed_msg"), fg=C["dim"])
+            self.done_btn.config(text=t("btn_close"))
             self._done_cmd = self.root.destroy
         else:
-            self.done_title.config(text="Готово")
-            self.done_msg.config(text=f"FileHub.Nest установлен в:\n{self.folder}\n\n"
-                                      "Нажмите Ctrl+Shift+X, чтобы открыть окно."
-                                      + (f"\n\n{note}" if note else ""), fg=C["dim"])
-            self.done_btn.config(text="Запустить")
+            self.done_title.config(text=t("done_ok"))
+            self.done_msg.config(text=t("installed_msg", folder=self.folder)
+                                 + (f"\n\n{note}" if note else ""), fg=C["dim"])
+            self.done_btn.config(text=t("btn_launch"))
             self._done_cmd = self._launch_and_close
         self.root.after(350, lambda: self.go("done"))
 
@@ -590,6 +688,8 @@ def enable_sharp_text():
 
 
 def main():
+    global LANG
+    LANG = detect_lang()
     enable_sharp_text()
     root = tk.Tk()
     SetupApp(root, is_uninstall())
