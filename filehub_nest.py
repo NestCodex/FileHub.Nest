@@ -1,12 +1,17 @@
+import collections
 import ctypes
+import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
 import threading
 import time
 import tkinter as tk
+import urllib.request
+import webbrowser
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -183,11 +188,56 @@ def run_tool(cmd: list[str]):
         raise RuntimeError(msg[-300:] or f"код ошибки {r.returncode}")
 
 
-def ffmpeg(src: Path, dst: Path):
+DURATION_RE = re.compile(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)")
+ERROR_RE = re.compile(r"error|invalid|no such|failed|unable", re.I)
+
+
+def ffmpeg(src: Path, dst: Path, progress=None):
+    """Запускает ffmpeg без окна. progress(pct) вызывается при изменении процента."""
     exe = find_tool("ffmpeg")
     if not exe:
         raise RuntimeError("ffmpeg не найден. Переустановите программу с галочкой «ffmpeg и pandoc»")
-    run_tool([exe, "-y", "-loglevel", "error", "-i", str(src), str(dst)])
+    cmd = [exe, "-y", "-hide_banner", "-loglevel", "info", "-nostats",
+           "-progress", "pipe:1", "-i", str(src), str(dst)]
+    p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, creationflags=NO_WINDOW)
+    log = collections.deque(maxlen=60)
+    duration = [0.0]  # длительность исходного файла, сек (ffmpeg печатает её в stderr)
+
+    def read_log():
+        # stderr читаем в отдельном потоке, иначе ffmpeg может зависнуть на полном буфере
+        for raw in p.stderr:
+            line = raw.decode("utf-8", "replace").strip()
+            if line:
+                log.append(line)
+            if not duration[0]:
+                m = DURATION_RE.search(line)
+                if m:
+                    h, mi, s = m.groups()
+                    duration[0] = int(h) * 3600 + int(mi) * 60 + float(s)
+
+    reader = threading.Thread(target=read_log, daemon=True)
+    reader.start()
+    last = -1
+    for raw in p.stdout:
+        line = raw.decode("utf-8", "replace").strip()
+        if progress and duration[0] and line.startswith("out_time_us="):
+            try:
+                pct = int(int(line.split("=", 1)[1]) / 1_000_000 / duration[0] * 100)
+            except ValueError:
+                continue
+            pct = min(99, pct)
+            if pct >= 0 and pct != last:
+                last = pct
+                progress(pct)
+    p.wait()
+    reader.join(timeout=5)
+    if p.returncode != 0:
+        errors = [l for l in log if ERROR_RE.search(l)]
+        msg = errors[-1] if errors else (log[-1] if log else "")
+        raise RuntimeError(msg or f"код ошибки {p.returncode}")
+    if progress:
+        progress(100)
 
 
 def pandoc(src: Path, dst: Path):
@@ -197,7 +247,7 @@ def pandoc(src: Path, dst: Path):
     run_tool([exe, str(src), "-o", str(dst)])
 
 
-def convert(src: Path, target: str) -> Path:
+def convert(src: Path, target: str, progress=None) -> Path:
     s = src.suffix.lower().lstrip(".")
     dst = src.with_suffix("." + target)
     if dst.exists():
@@ -210,9 +260,9 @@ def convert(src: Path, target: str) -> Path:
     elif s == "pdf" and target == "txt":
         pdf_to_txt(src, dst)
     elif s in VIDEO and target in VIDEO | AUDIO | {"gif"}:
-        ffmpeg(src, dst)
+        ffmpeg(src, dst, progress)
     elif s in AUDIO and target in AUDIO:
-        ffmpeg(src, dst)
+        ffmpeg(src, dst, progress)
     elif s in TEXT and target in TEXT:
         pandoc(src, dst)
     else:
@@ -456,7 +506,14 @@ class App:
         self.y = 0
         self._anim_token = 0
         self.converting = False    # идёт ли конвертация в фоне
-        self.results: queue.Queue = queue.Queue()
+        self._target = ""          # в какой формат идёт конвертация
+        self.bar_target = 0.0      # куда движется полоска прогресса, %
+        self.bar_shown = 0.0       # где полоска сейчас, %
+        self._bar_running = False
+        self._drop_on = False      # приём перетаскиваемых файлов включён
+        self._wndproc = None
+        self._old_proc = None
+        self.results: queue.Queue = queue.Queue()  # (вид, данные) из фоновых потоков
 
         root.withdraw()
         root.overrideredirect(True)          # без рамки окна Windows
@@ -512,7 +569,19 @@ class App:
                                    font=(FONT, 9), anchor="w")
         self.status_lbl.pack(fill="x", pady=(12, 0))
 
+        # полоска прогресса конвертации (высота постоянная, окно не «прыгает»)
+        self.bar_w = self.W - 28
+        self.bar = tk.Canvas(body, width=self.bar_w, height=2, bg=C["line"], highlightthickness=0)
+        self.bar.pack(fill="x", pady=(8, 0))
+        self.bar_fill = self.bar.create_rectangle(0, 0, 0, 2, fill=C["accent"], width=0)
+
+        # ссылка на новую версию (появляется, только если она есть)
+        self.update_lbl = tk.Label(acts, text="", bg=C["bg"], fg=C["accent"], font=(FONT, 9),
+                                   cursor="hand2")
+        self.update_lbl.bind("<Button-1>", lambda e: webbrowser.open(RELEASES_PAGE))
+
         root.after(50, self.poll)
+        self._start_update_checks()
 
     def _link(self, parent, text, cmd):
         lbl = tk.Label(parent, text=text, bg=C["bg"], fg=C["dim"],
@@ -603,11 +672,97 @@ class App:
         self.root.geometry(f"{self.W}x{h}+{self.x}+{self.y + 36}")
         self.root.deiconify()
         self._round()
+        self._enable_drop()
         self.root.lift()
         self.root.focus_force()
         self._animate(0.0, 0.97, self.y + 36, self.y, 460, h,
                       ease_y=self._ease_out_back)
         self.root.after(500, self._arm)
+
+    def _enable_drop(self):
+        """Файл можно перетащить из Проводника прямо в окно (WM_DROPFILES)."""
+        if self._drop_on:
+            return
+        self._drop_on = True
+        try:
+            user32 = ctypes.windll.user32
+            shell32 = ctypes.windll.shell32
+            user32.GetParent.argtypes = [ctypes.c_void_p]
+            user32.GetParent.restype = ctypes.c_void_p
+            hwnd = user32.GetParent(self.root.winfo_id())
+            user32.DragAcceptFiles(hwnd, True)
+            set_long = getattr(user32, "SetWindowLongPtrW", None) or user32.SetWindowLongW
+            set_long.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
+            set_long.restype = ctypes.c_void_p
+            call = user32.CallWindowProcW
+            call.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint,
+                             ctypes.c_size_t, ctypes.c_ssize_t]
+            call.restype = ctypes.c_ssize_t
+            shell32.DragQueryFileW.argtypes = [ctypes.c_void_p, ctypes.c_uint,
+                                               ctypes.c_wchar_p, ctypes.c_uint]
+            shell32.DragQueryFileW.restype = ctypes.c_uint
+            shell32.DragFinish.argtypes = [ctypes.c_void_p]
+
+            def wndproc(h, msg, wp, lp):
+                if msg == WM_DROPFILES:
+                    try:
+                        n = shell32.DragQueryFileW(wp, 0, None, 0)  # длина первого файла
+                        buf = ctypes.create_unicode_buffer(n + 1)
+                        shell32.DragQueryFileW(wp, 0, buf, n + 1)
+                        self.results.put(("drop", buf.value))
+                    finally:
+                        shell32.DragFinish(wp)
+                    return 0
+                return call(self._old_proc, h, msg, wp, lp)
+
+            self._wndproc = WNDPROC(wndproc)  # держим ссылку, иначе её удалит сборщик мусора
+            self._old_proc = set_long(hwnd, GWLP_WNDPROC, ctypes.cast(self._wndproc, ctypes.c_void_p))
+        except Exception:
+            pass  # перетаскивание не работает, но выбор файла по клику остаётся
+
+    def _set_progress(self, pct):
+        """pct=None — полоска плавно уходит в ноль; иначе плавно едет к pct процентам."""
+        if pct is None:
+            self.bar_target = 0.0
+        else:
+            self.bar_target = float(pct)
+            self.status_lbl.config(text=f"Конвертация в {self._target}… {pct}%", fg=C["text"])
+        if not self._bar_running:
+            self._bar_running = True
+            self._bar_tick()
+
+    def _bar_tick(self):
+        # каждый кадр приближаемся к цели: полоска движется ровно, без рывков
+        diff = self.bar_target - self.bar_shown
+        self.bar_shown = self.bar_target if abs(diff) < 0.05 else self.bar_shown + diff * 0.14
+        self.bar.coords(self.bar_fill, 0, 0, self.bar_w * self.bar_shown / 100, 2)
+        if self.bar_shown == self.bar_target:
+            self._bar_running = False
+            return
+        self.root.after(16, self._bar_tick)
+
+    def _fade_color(self, widget, c_from: str, c_to: str, ms: int = 350, opt: str = "fg"):
+        """Плавно меняет цвет виджета — вместо мгновенного появления."""
+        t0 = time.perf_counter()
+
+        def step():
+            k = min(1.0, (time.perf_counter() - t0) * 1000 / ms)
+            widget.config(**{opt: mix(c_from, c_to, 1 - (1 - k) ** 3)})
+            if k < 1:
+                self.root.after(16, step)
+
+        step()
+
+    def _start_update_checks(self):
+        def found(tag):
+            self.results.put(("update", tag))
+
+        def loop():
+            while True:
+                check_update(found)
+                time.sleep(CHECK_EVERY)
+
+        threading.Thread(target=loop, daemon=True).start()
 
     def _arm(self):
         if self.visible:
@@ -648,7 +803,23 @@ class App:
         try:
             while True:
                 kind, text = self.results.get_nowait()
+                if kind == "update":
+                    self.update_lbl.config(text=f"обновить до {text}")
+                    self.update_lbl.pack(side="right")
+                    self._fade_color(self.update_lbl, C["bg"], C["accent"])
+                    continue
+                if kind == "drop":
+                    if Path(text).is_file():
+                        self.set_file(text)
+                        if not self.visible:
+                            self.show()
+                    continue
+                if kind == "prog":
+                    if self.converting:
+                        self._set_progress(text)
+                    continue
                 self.converting = False
+                self._set_progress(None)
                 if kind == "ok":
                     self.status(f"Сохранено: {short(text, 48)}")
                 else:
@@ -656,7 +827,7 @@ class App:
                     self.status(f"Ошибка: {short(lines[-1] if lines else text, 56)}", err=True)
         except queue.Empty:
             pass
-        self.root.after(100, self.poll)
+        self.root.after(30, self.poll)  # ~33 раза в секунду: статус отвечает без задержки
 
     def _check_inbox(self):
         if not INBOX.exists():
@@ -686,6 +857,7 @@ class App:
     def set_file(self, path: str):
         self.path = Path(path)
         self.file_lbl.config(text=self.path.name)
+        self._fade_color(self.file_lbl, C["dim"], C["text"], 300)
         targets = targets_for(self.path.suffix.lower().lstrip("."))
         self.list.set_items(targets)
         if targets:
@@ -716,13 +888,18 @@ class App:
             target = self.list.items[self.list.selected]
 
         self.converting = True
+        self._target = target
         self.status(f"Конвертация в {target}…")
+        self._set_progress(0)
         src = self.path
+
+        def progress(pct):
+            self.results.put(("prog", pct))
 
         def work():
             # Конвертация идёт в фоне, окно при этом не зависает
             try:
-                out = convert(src, target)
+                out = convert(src, target, progress)
                 self.results.put(("ok", out.name))
             except Exception as e:
                 self.results.put(("err", str(e) or "неизвестная ошибка"))
@@ -780,6 +957,51 @@ def plural(n: int, one: str, few: str, many: str) -> str:
 def short(text: str, limit: int) -> str:
     """Обрезает длинную строку, чтобы статус помещался в одну строку."""
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+# ---------- ОБНОВЛЕНИЯ (через GitHub Releases) ----------
+VERSION = "1.0.1"
+UPDATE_API = "https://api.github.com/repos/NestCodex/FileHub.Nest/releases/latest"
+RELEASES_PAGE = "https://github.com/NestCodex/FileHub.Nest/releases/latest"
+UPDATE_STATE = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / APP_NAME / "update.json"
+CHECK_EVERY = 6 * 3600  # секунд между проверками
+
+
+def version_tuple(s: str) -> tuple:
+    nums = [int(n) for n in re.findall(r"\d+", s)][:4]
+    return tuple(nums + [0] * (4 - len(nums)))
+
+
+def check_update(found):
+    """Тихо спрашивает GitHub о новой версии. Без интернета ничего не делает."""
+    try:
+        state = {}
+        try:
+            state = json.loads(UPDATE_STATE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+        if time.time() - float(state.get("checked", 0)) < CHECK_EVERY:
+            latest = state.get("latest", "")
+            if latest and version_tuple(latest) > version_tuple(VERSION):
+                found(latest)
+            return
+        req = urllib.request.Request(UPDATE_API, headers={"User-Agent": APP_NAME,
+                                                          "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            tag = json.load(r).get("tag_name", "")
+        UPDATE_STATE.parent.mkdir(parents=True, exist_ok=True)
+        UPDATE_STATE.write_text(json.dumps({"checked": time.time(), "latest": tag}), encoding="utf-8")
+        if tag and version_tuple(tag) > version_tuple(VERSION):
+            found(tag)
+    except Exception:
+        pass  # нет интернета или GitHub недоступен: просто молчим
+
+
+# ---------- ПЕРЕТАСКИВАНИЕ ФАЙЛОВ (WM_DROPFILES) ----------
+WM_DROPFILES = 0x0233
+GWLP_WNDPROC = -4
+WNDPROC = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)(
+    ctypes.c_ssize_t, ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t)
 
 
 _single_instance_mutex = None  # держим ссылку, иначе мьютекс освободится

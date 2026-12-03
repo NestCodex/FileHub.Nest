@@ -18,7 +18,7 @@ from tkinter import filedialog
 APP_NAME = "FileHub.Nest"
 APP_EXE = APP_NAME + ".exe"
 UNINSTALL_EXE = "uninstall.exe"
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 PUBLISHER = "nestxgod"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 MENU_KEY = r"Software\Classes\*\shell\FileHubNest"
