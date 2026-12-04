@@ -56,7 +56,7 @@ DEFAULT_QUALITY = {"audio": 192, "image": 85, "video": 23}  # kbps, JPG/WebP %, 
 QUALITY_CHOICES = {
     "audio": [128, 192, 320],
     "image": [70, 85, 95],
-    "video": [30, 23, 18],  # меньше CRF — выше качество
+    "video": [30, 23, 18],  # меньше CRF - выше качество
 }
 HOTKEY_PRESETS = ["ctrl+shift+x", "ctrl+alt+x", "ctrl+shift+f", "ctrl+alt+f"]
 DEFAULTS = {"lang": "", "out_dir": "", "hotkey": "ctrl+shift+x", "quality": dict(DEFAULT_QUALITY), "history": []}
@@ -146,14 +146,14 @@ RU = {
     "nav_back": "назад", "esc": "esc",
     "hist_empty": "История пуста", "hist_missing": "Исходный файл не найден",
     "hist_item": "{name} → {t}",
-    "help": ("{hk} — открыть или закрыть окно\n"
-             "Enter — конвертировать в выбранный формат\n"
-             "↑ ↓ — выбрать формат\n"
-             "? — эта справка\n"
-             "Esc — назад или закрыть окно\n\n"
+    "help": ("{hk} - открыть или закрыть окно\n"
+             "Enter - конвертировать в выбранный формат\n"
+             "↑ ↓ - выбрать формат\n"
+             "? - эта справка\n"
+             "Esc - назад или закрыть окно\n\n"
              "Перетащите файлы из Проводника в окно\n"
              "или нажмите на имя файла, чтобы выбрать их.\n"
-             "Несколько файлов сразу — один формат для всех."),
+             "Несколько файлов сразу - один формат для всех."),
     "set_lang": "язык: {v}", "set_hotkey": "горячая клавиша: {v}",
     "set_autostart": "запуск с Windows: {v}", "set_menu": "меню правой кнопки: {v}",
     "set_out": "папка результата: {v}", "set_aq": "качество аудио: {v}",
@@ -201,14 +201,14 @@ EN = {
     "nav_back": "back", "esc": "esc",
     "hist_empty": "History is empty", "hist_missing": "Source file not found",
     "hist_item": "{name} → {t}",
-    "help": ("{hk} — open or close the window\n"
-             "Enter — convert to the selected format\n"
-             "↑ ↓ — choose a format\n"
-             "? — this help\n"
-             "Esc — back or close the window\n\n"
+    "help": ("{hk} - open or close the window\n"
+             "Enter - convert to the selected format\n"
+             "↑ ↓ - choose a format\n"
+             "? - this help\n"
+             "Esc - back or close the window\n\n"
              "Drag files from Explorer into the window\n"
              "or click the file name to choose them.\n"
-             "Several files at once — one format for all."),
+             "Several files at once - one format for all."),
     "set_lang": "language: {v}", "set_hotkey": "hotkey: {v}",
     "set_autostart": "start with Windows: {v}", "set_menu": "right-click menu: {v}",
     "set_out": "output folder: {v}", "set_aq": "audio quality: {v}",
@@ -235,7 +235,7 @@ def detect_lang() -> str:
         return CFG["lang"]
     try:
         lid = ctypes.windll.kernel32.GetUserDefaultUILanguage()
-        return "ru" if (lid & 0x3FF) == 0x19 else "en"  # 0x19 — русский
+        return "ru" if (lid & 0x3FF) == 0x19 else "en"  # 0x19 - русский
     except Exception:
         return "en"
 
@@ -387,7 +387,7 @@ def convert_image(src: Path, dst: Path, q: dict):
 
 
 def read_table(src: Path) -> list[dict]:
-    """Читает таблицу в список строк. Без pandas — экономим сотни мегабайт."""
+    """Читает таблицу в список строк. Без pandas - экономим сотни мегабайт."""
     ext = src.suffix.lower()
     if ext == ".csv":
         import csv
@@ -487,7 +487,7 @@ class Cancelled(Exception):
 
 def ffmpeg(src: Path, dst: Path, progress=None, cancel=None, extra=None):
     """Запускает ffmpeg без окна. progress(pct) вызывается при изменении процента.
-    cancel — threading.Event: если он взведён, ffmpeg останавливается."""
+    cancel - threading.Event: если он взведён, ffmpeg останавливается."""
     exe = find_tool("ffmpeg")
     if not exe:
         raise RuntimeError(tr("ffmpeg_missing"))
@@ -793,7 +793,7 @@ class AnimatedList(tk.Frame):
             self._draw()
             self._tick_id = self.after(self.ANIM_MS, self._tick)
         else:
-            self._tick_id = None  # всё на месте — останавливаемся
+            self._tick_id = None  # всё на месте - останавливаемся
 
     def _draw(self):
         c = self.canvas
@@ -920,8 +920,8 @@ def download_to(url: str, dest: Path, on_percent=None):
 
 
 def check_update(found, force=False, notify=None):
-    """Спрашивает GitHub о новой версии. found(tag, setup_url) — если версия новее.
-    notify() — если проверка запрошена вручную и обновлений нет. Без сети молчит."""
+    """Спрашивает GitHub о новой версии. found(tag, setup_url) - если версия новее.
+    notify() - если проверка запрошена вручную и обновлений нет. Без сети молчит."""
     try:
         state = {}
         try:
@@ -949,7 +949,7 @@ def check_update(found, force=False, notify=None):
             notify()
     except Exception:
         if notify and force:
-            notify()  # вручную запрошено, но сети нет — тоже сообщаем
+            notify()  # вручную запрошено, но сети нет - тоже сообщаем
 
 
 # ---------- ОКНО ----------
@@ -966,8 +966,8 @@ class App:
         global FONT
         self.root = root
         self.files: list[Path] = []
-        self.mode = "formats"      # formats | history — что показано в списке
-        self.pane = "list"         # list | help | settings — что показано под файлом
+        self.mode = "formats"      # formats | history - что показано в списке
+        self.pane = "list"         # list | help | settings - что показано под файлом
         self.last_out: Path | None = None
         self.update_tag = ""
         self.update_url = ""
@@ -978,7 +978,7 @@ class App:
             FONT = "Segoe UI Variable Text"
         self._rounded = False
         self.visible = False
-        self.busy = False          # открыт системный диалог — не прятать окно
+        self.busy = False          # открыт системный диалог - не прятать окно
         self.armed = False         # окно хотя бы раз получило фокус
         self.x = 0
         self.y = 0
@@ -1138,7 +1138,7 @@ class App:
 
     @staticmethod
     def _ease_out_back(t):
-        # небольшой «отскок» в конце — окно будто садится на место
+        # небольшой «отскок» в конце - окно будто садится на место
         c1 = 1.1
         c3 = c1 + 1
         return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2
@@ -1484,7 +1484,7 @@ class App:
         self.root.after(40, self._flash, i + 1)
 
     def _set_progress(self, pct, label=None):
-        """pct=None — полоска плавно уходит в ноль; иначе плавно едет к pct процентам."""
+        """pct=None - полоска плавно уходит в ноль; иначе плавно едет к pct процентам."""
         if pct is None:
             self.bar_target = 0.0
         else:
@@ -1506,7 +1506,7 @@ class App:
         self.root.after(16, self._bar_tick)
 
     def _fade_color(self, widget, c_from: str, c_to: str, ms: int = 350, opt: str = "fg"):
-        """Плавно меняет цвет виджета — вместо мгновенного появления."""
+        """Плавно меняет цвет виджета - вместо мгновенного появления."""
         t0 = time.perf_counter()
 
         def step():
@@ -1528,7 +1528,7 @@ class App:
                 if ev == "quit":  # «Выход» из трея или установка обновления
                     self._quit()
                     return
-                # Ctrl+Shift+X или клик по трею открывает окно, повторное — закрывает
+                # Ctrl+Shift+X или клик по трею открывает окно, повторное - закрывает
                 if self.visible:
                     self.hide()
                 else:
@@ -1681,7 +1681,7 @@ class App:
         else:
             n = len(targets)
             if LANG == "ru":
-                text = f"Доступно {n} {plural(n, 'формат', 'формата', 'форматов')} · Enter — конвертировать"
+                text = f"Доступно {n} {plural(n, 'формат', 'формата', 'форматов')} · Enter - конвертировать"
             else:
                 text = f"{count_text(n, 'formats')} available · Enter to convert"
             self.status(text)
